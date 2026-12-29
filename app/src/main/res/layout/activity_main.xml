@@ -23,7 +23,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Teachable AI overlay &amp; auto-clicker over any Android app or game"
+            android:text="Teachable AI overlay &amp; auto-clicker — Cloud or 100% On-Device Local AI"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
@@ -177,75 +177,173 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:checked="true"
-                    android:text="Gemini API"
-                    android:textColor="@color/text_primary" />
+                    android:text="Gemini"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
 
                 <RadioButton
                     android:id="@+id/rbOpenAi"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="OpenAI / Local"
-                    android:textColor="@color/text_primary" />
-            </RadioGroup>
+                    android:text="Local Server"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
 
-            <EditText
-                android:id="@+id/etApiKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@color/surface_elevated"
-                android:hint="API Key (Gemini or OpenAI-compatible)"
-                android:inputType="textPassword"
-                android:padding="10dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <EditText
-                    android:id="@+id/etModel"
+                <RadioButton
+                    android:id="@+id/rbOnDevice"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:text="On-Device"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+            </RadioGroup>
+
+            <!-- Cloud / Local Server Section -->
+            <LinearLayout
+                android:id="@+id/llRemoteSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <EditText
+                    android:id="@+id/etApiKey"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:background="@color/surface_elevated"
-                    android:hint="Model (e.g. gemini-3.5-flash-lite)"
-                    android:inputType="text"
+                    android:hint="API Key (or Local Server Key)"
+                    android:inputType="textPassword"
                     android:padding="10dp"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_secondary"
                     android:textSize="13sp" />
 
-                <Button
-                    android:id="@+id/btnPickModel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
-                    android:backgroundTint="@color/surface_elevated"
-                    android:text="Pick"
-                    android:textAllCaps="false"
-                    android:textColor="@color/accent_secondary"
-                    android:textSize="12sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etModel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@color/surface_elevated"
+                        android:hint="Model (e.g. gemini-3.5-flash-lite)"
+                        android:inputType="text"
+                        android:padding="10dp"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btnPickModel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="8dp"
+                        android:backgroundTint="@color/surface_elevated"
+                        android:text="Pick"
+                        android:textAllCaps="false"
+                        android:textColor="@color/accent_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <EditText
+                    android:id="@+id/etBaseUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/surface_elevated"
+                    android:hint="Base URL (e.g. http://127.0.0.1:8080/v1)"
+                    android:inputType="textUri"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="13sp" />
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/etBaseUrl"
+            <!-- On-Device LiteRT-LM Section -->
+            <LinearLayout
+                android:id="@+id/llOnDeviceSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@color/surface_elevated"
-                android:hint="Base URL"
-                android:inputType="textUri"
-                android:padding="10dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="13sp" />
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvLocalModelStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/surface_elevated"
+                    android:padding="10dp"
+                    android:text="No on-device .litertlm model selected yet."
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnDownloadLocalModel"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/accent_primary"
+                        android:text="Download Model"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnPickLocalFile"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/surface_elevated"
+                        android:text="Pick .litertlm File"
+                        android:textAllCaps="false"
+                        android:textColor="@color/accent_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/pbModelDownload"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvDownloadProgress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text=""
+                    android:textColor="@color/accent_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <CheckBox
+                    android:id="@+id/cbLocalUseGpu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:checked="true"
+                    android:text="Use GPU acceleration (auto-falls back to CPU)"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -327,6 +425,61 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Local AI Playground Card -->
+        <LinearLayout
+            android:id="@+id/llLocalPlayground"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@color/surface_dark"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="3. LOCAL AI PLAYGROUND (OFFLINE CHAT)"
+                android:textColor="@color/accent_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etPlaygroundInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/surface_elevated"
+                android:hint="Ask your on-device local model anything..."
+                android:inputType="textMultiLine"
+                android:minLines="2"
+                android:padding="10dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnPlaygroundSend"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/accent_primary"
+                android:text="Ask Local Model"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvPlaygroundReply"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/surface_elevated"
+                android:padding="10dp"
+                android:text="Download or pick a .litertlm model above to chat completely offline on your phone."
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- Library Summary -->

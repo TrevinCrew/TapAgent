@@ -62,6 +62,7 @@ class VisionClient {
         val rawResponse = when (settings.provider) {
             AiProvider.GEMINI -> callGeminiWithFailover(settings, prompt, screenshotBase64, onStatus)
             AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatibleWithRetry(settings, prompt, screenshotBase64, onStatus)
+            AiProvider.ON_DEVICE -> throw IllegalStateException("Use LocalModelEngine for ON_DEVICE provider")
         }
         return ActionParser.parse(rawResponse)
     }
@@ -195,13 +196,16 @@ class VisionClient {
                         }
                     }
                 }
+                AiProvider.ON_DEVICE -> {
+                    true to "On-device mode active (${settings.localModelPath})"
+                }
             }
         } catch (t: Throwable) {
             false to (t.message ?: t.javaClass.simpleName)
         }
     }
 
-    private fun buildPrompt(
+    internal fun buildPrompt(
         goal: String,
         foregroundPackage: String,
         targets: List<TaughtTarget>,

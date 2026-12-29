@@ -126,6 +126,11 @@ class AgentController(
                 listener.onStateChanged(AgentRunState.IDLE, "Missing API key")
                 return@launch
             }
+            if (settings.provider == AiProvider.ON_DEVICE && settings.localModelPath.isBlank()) {
+                logError(0, "No local .litertlm model selected. Download or pick one in TapAgent Settings.")
+                listener.onStateChanged(AgentRunState.IDLE, "No local model")
+                return@launch
+            }
 
             listener.onStateChanged(AgentRunState.RUNNING, "Agent started...")
             val history = mutableListOf<String>()
@@ -149,27 +154,59 @@ class AgentController(
 
                     val targets = store.getTargets()
                     val workflows = store.getWorkflows()
-                    val encoded = ScreenAnnotator.encodeForVision(
-                        source = bitmap,
-                        targets = targets,
-                        drawGrid = settings.drawGridForAi
-                    )
-                    bitmap.recycle()
 
-                    listener.onStateChanged(AgentRunState.RUNNING, "Step $step/${settings.maxSteps}: Thinking...")
-                    val action = visionClient.decideNextAction(
-                        settings = settings,
-                        goal = cleanGoal,
-                        foregroundPackage = TapAgentAccessibilityService.currentForegroundPackage,
-                        screenshotBase64 = encoded,
-                        targets = targets,
-                        workflows = workflows,
-                        recentHistory = history,
-                        stepNumber = step,
-                        onStatus = { status ->
-                            listener.onStateChanged(AgentRunState.RUNNING, status)
-                        }
-                    )
+                    val action = if (settings.provider == AiProvider.ON_DEVICE) {
+                        val jpegBytes = ScreenAnnotator.encodeJpegBytes(
+                            source = bitmap,
+                            targets = targets,
+                            drawGrid = settings.drawGridForAi,
+                            maxDimension = 640
+                        )
+                        bitmap.recycle()
+                        val frameFile = java.io.File(context.cacheDir, "tapagent_frame.jpg")
+                        frameFile.writeBytes(jpegBytes)
+
+                        val prompt = visionClient.buildPrompt(
+                            goal = cleanGoal,
+                            foregroundPackage = TapAgentAccessibilityService.currentForegroundPackage,
+                            targets = targets,
+                            workflows = workflows,
+                            recentHistory = history,
+                            stepNumber = step
+                        )
+                        LocalModelEngine.decideNextAction(
+                            context = context,
+                            modelPath = settings.localModelPath,
+                            useGpu = settings.localUseGpu,
+                            prompt = prompt,
+                            imageFilePath = frameFile.absolutePath,
+                            onStatus = { status ->
+                                listener.onStateChanged(AgentRunState.RUNNING, status)
+                            }
+                        )
+                    } else {
+                        val encoded = ScreenAnnotator.encodeForVision(
+                            source = bitmap,
+                            targets = targets,
+                            drawGrid = settings.drawGridForAi
+                        )
+                        bitmap.recycle()
+
+                        listener.onStateChanged(AgentRunState.RUNNING, "Step $step/${settings.maxSteps}: Thinking...")
+                        visionClient.decideNextAction(
+                            settings = settings,
+                            goal = cleanGoal,
+                            foregroundPackage = TapAgentAccessibilityService.currentForegroundPackage,
+                            screenshotBase64 = encoded,
+                            targets = targets,
+                            workflows = workflows,
+                            recentHistory = history,
+                            stepNumber = step,
+                            onStatus = { status ->
+                                listener.onStateChanged(AgentRunState.RUNNING, status)
+                            }
+                        )
+                    }
 
                     if (!isActive) break
 

@@ -1,4 +1,5 @@
 -keep class com.tapagent.app.** { *; }
+-keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**

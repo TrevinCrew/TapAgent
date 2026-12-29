@@ -191,7 +191,9 @@ class KnowledgeStore(context: Context) {
             stepDelayMs = prefs.getLong("stepDelayMs", 1400L).coerceIn(300L, 15000L),
             maxSteps = prefs.getInt("maxSteps", 35).coerceIn(1, 500),
             drawGridForAi = prefs.getBoolean("drawGridForAi", true),
-            showTapIndicators = prefs.getBoolean("showTapIndicators", true)
+            showTapIndicators = prefs.getBoolean("showTapIndicators", true),
+            localModelPath = prefs.getString("localModelPath", "") ?: "",
+            localUseGpu = prefs.getBoolean("localUseGpu", true)
         )
     }
 
@@ -205,6 +207,8 @@ class KnowledgeStore(context: Context) {
             .putInt("maxSteps", settings.maxSteps)
             .putBoolean("drawGridForAi", settings.drawGridForAi)
             .putBoolean("showTapIndicators", settings.showTapIndicators)
+            .putString("localModelPath", settings.localModelPath.trim())
+            .putBoolean("localUseGpu", settings.localUseGpu)
             .apply()
     }
 }

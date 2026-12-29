@@ -53,7 +53,8 @@ data class TaughtWorkflow(
 
 enum class AiProvider {
     GEMINI,
-    OPENAI_COMPATIBLE
+    OPENAI_COMPATIBLE,
+    ON_DEVICE
 }
 
 data class AgentSettings(
@@ -64,7 +65,9 @@ data class AgentSettings(
     val stepDelayMs: Long = 1400L,
     val maxSteps: Int = 35,
     val drawGridForAi: Boolean = true,
-    val showTapIndicators: Boolean = true
+    val showTapIndicators: Boolean = true,
+    val localModelPath: String = "",
+    val localUseGpu: Boolean = true
 )
 
 sealed class AgentAction(val reason: String) {

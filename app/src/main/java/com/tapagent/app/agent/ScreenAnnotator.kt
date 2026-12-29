@@ -25,6 +25,16 @@ object ScreenAnnotator {
         drawGrid: Boolean,
         maxDimension: Int = 960
     ): String {
+        val bytes = encodeJpegBytes(source, targets, drawGrid, maxDimension)
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    fun encodeJpegBytes(
+        source: Bitmap,
+        targets: List<TaughtTarget>,
+        drawGrid: Boolean,
+        maxDimension: Int = 960
+    ): ByteArray {
         val scale = maxDimension.toFloat() / max(source.width, source.height).toFloat()
         val working = if (scale < 1f) {
             val w = (source.width * scale).roundToInt().coerceAtLeast(1)
@@ -102,6 +112,6 @@ object ScreenAnnotator {
         val out = ByteArrayOutputStream()
         working.compress(Bitmap.CompressFormat.JPEG, 78, out)
         working.recycle()
-        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        return out.toByteArray()
     }
 }
