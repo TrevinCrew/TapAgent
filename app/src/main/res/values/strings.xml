@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">TapAgent</string>
+    <string name="accessibility_service_label">TapAgent AI Auto-Clicker</string>
+    <string name="accessibility_service_description">Allows TapAgent to tap, swipe, and observe the screen so you can teach targets and run AI-guided automation tasks over any app or game.</string>
+</resources>
