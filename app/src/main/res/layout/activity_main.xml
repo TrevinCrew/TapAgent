@@ -288,6 +288,26 @@
                 android:text="Save AI Settings"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary" />
+
+            <Button
+                android:id="@+id/btnTestApiKey"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/surface_elevated"
+                android:text="Test API Key"
+                android:textAllCaps="false"
+                android:textColor="@color/accent_secondary" />
+
+            <TextView
+                android:id="@+id/tvApiKeyTestResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- Library Summary -->

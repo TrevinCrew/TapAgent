@@ -29,7 +29,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.tapagent.app.R
 import com.tapagent.app.agent.AgentController
 import com.tapagent.app.data.AgentLogEntry
@@ -174,7 +176,16 @@ class OverlayService : Service(), AgentController.Listener {
             .addAction(0, "Stop Overlay", stopIntent)
             .setOngoing(true)
             .build()
-        startForeground(NOTIF_ID, notif)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIF_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
     }
 
     private fun attachFeedbackOverlay() {
@@ -187,7 +198,12 @@ class OverlayService : Service(), AgentController.Listener {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         feedbackView = view
         windowManager.addView(view, params)
     }
@@ -234,12 +250,17 @@ class OverlayService : Service(), AgentController.Listener {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dp(16)
             y = dp(110)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         var initialX = 0
@@ -493,9 +514,9 @@ class OverlayService : Service(), AgentController.Listener {
 
         container.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_UP) {
-                val dm = resources.displayMetrics
-                val nx = CoordinateMapper.toNormalized(event.rawX, dm.widthPixels)
-                val ny = CoordinateMapper.toNormalized(event.rawY, dm.heightPixels)
+                val (sw, sh) = realScreenSize()
+                val nx = CoordinateMapper.toNormalized(event.rawX, sw)
+                val ny = CoordinateMapper.toNormalized(event.rawY, sh)
                 feedbackView?.showTap(nx, ny, "New Target", 1400L)
                 showSaveTargetForm(container, nx, ny)
                 true
@@ -718,13 +739,13 @@ class OverlayService : Service(), AgentController.Listener {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val dm = resources.displayMetrics
+                    val (sw, sh) = realScreenSize()
                     val dist = hypot((event.rawX - downX).toDouble(), (event.rawY - downY).toDouble())
-                    val sx = CoordinateMapper.toNormalized(downX, dm.widthPixels)
-                    val sy = CoordinateMapper.toNormalized(downY, dm.heightPixels)
+                    val sx = CoordinateMapper.toNormalized(downX, sw)
+                    val sy = CoordinateMapper.toNormalized(downY, sh)
                     if (dist > 60.0) {
-                        val ex = CoordinateMapper.toNormalized(event.rawX, dm.widthPixels)
-                        val ey = CoordinateMapper.toNormalized(event.rawY, dm.heightPixels)
+                        val ex = CoordinateMapper.toNormalized(event.rawX, sw)
+                        val ey = CoordinateMapper.toNormalized(event.rawY, sh)
                         recordedSteps.add(
                             WorkflowStep(
                                 type = WorkflowStepType.SWIPE,
@@ -1089,6 +1110,16 @@ class OverlayService : Service(), AgentController.Listener {
             if (strokeColor != null && strokeWidthPx > 0) {
                 setStroke(strokeWidthPx, strokeColor)
             }
+        }
+    }
+
+    private fun realScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
         }
     }
 

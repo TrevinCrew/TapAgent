@@ -393,7 +393,13 @@ class AgentController(
     }
 
     private fun screenSize(): Pair<Int, Int> {
-        val dm = context.resources.displayMetrics
-        return dm.widthPixels to dm.heightPixels
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val bounds = wm.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = context.resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
     }
 }

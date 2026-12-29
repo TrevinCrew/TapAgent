@@ -17,20 +17,27 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.tapagent.app.R
+import com.tapagent.app.agent.VisionClient
 import com.tapagent.app.data.AgentSettings
 import com.tapagent.app.data.AiProvider
 import com.tapagent.app.data.KnowledgeStore
 import com.tapagent.app.service.OverlayService
 import com.tapagent.app.service.ScreenCaptureManager
 import com.tapagent.app.service.TapAgentAccessibilityService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var store: KnowledgeStore
+    private val visionClient = VisionClient()
 
     private lateinit var btnToggleOverlay: Button
     private lateinit var tvOverlayStatus: TextView
@@ -50,6 +57,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbDrawGrid: CheckBox
     private lateinit var cbShowIndicators: CheckBox
     private lateinit var btnSaveSettings: Button
+    private lateinit var btnTestApiKey: Button
+    private lateinit var tvApiKeyTestResult: TextView
     private lateinit var tvLibrarySummary: TextView
 
     private val mediaProjectionLauncher = registerForActivityResult(
@@ -110,6 +119,8 @@ class MainActivity : AppCompatActivity() {
         cbDrawGrid = findViewById(R.id.cbDrawGrid)
         cbShowIndicators = findViewById(R.id.cbShowIndicators)
         btnSaveSettings = findViewById(R.id.btnSaveSettings)
+        btnTestApiKey = findViewById(R.id.btnTestApiKey)
+        tvApiKeyTestResult = findViewById(R.id.tvApiKeyTestResult)
         tvLibrarySummary = findViewById(R.id.tvLibrarySummary)
     }
 
@@ -127,6 +138,24 @@ class MainActivity : AppCompatActivity() {
         etMaxSteps.setText(s.maxSteps.toString())
         cbDrawGrid.isChecked = s.drawGridForAi
         cbShowIndicators.isChecked = s.showTapIndicators
+    }
+
+    private fun readSettingsFromForm(): AgentSettings {
+        val provider = if (rbGemini.isChecked) AiProvider.GEMINI else AiProvider.OPENAI_COMPATIBLE
+        return AgentSettings(
+            provider = provider,
+            apiKey = etApiKey.text.toString().trim(),
+            model = etModel.text.toString().trim().ifBlank {
+                if (provider == AiProvider.GEMINI) "gemini-2.5-flash" else "gpt-4o-mini"
+            },
+            baseUrl = etBaseUrl.text.toString().trim().ifBlank {
+                if (provider == AiProvider.GEMINI) "https://generativelanguage.googleapis.com" else "https://api.openai.com"
+            },
+            stepDelayMs = etStepDelay.text.toString().toLongOrNull() ?: 1400L,
+            maxSteps = etMaxSteps.text.toString().toIntOrNull() ?: 35,
+            drawGridForAi = cbDrawGrid.isChecked,
+            showTapIndicators = cbShowIndicators.isChecked
+        )
     }
 
     private fun wireListeners() {
@@ -171,23 +200,30 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSaveSettings.setOnClickListener {
-            val provider = if (rbGemini.isChecked) AiProvider.GEMINI else AiProvider.OPENAI_COMPATIBLE
-            val settings = AgentSettings(
-                provider = provider,
-                apiKey = etApiKey.text.toString(),
-                model = etModel.text.toString().ifBlank {
-                    if (provider == AiProvider.GEMINI) "gemini-2.5-flash" else "gpt-4o-mini"
-                },
-                baseUrl = etBaseUrl.text.toString().ifBlank {
-                    if (provider == AiProvider.GEMINI) "https://generativelanguage.googleapis.com" else "https://api.openai.com"
-                },
-                stepDelayMs = etStepDelay.text.toString().toLongOrNull() ?: 1400L,
-                maxSteps = etMaxSteps.text.toString().toIntOrNull() ?: 35,
-                drawGridForAi = cbDrawGrid.isChecked,
-                showTapIndicators = cbShowIndicators.isChecked
-            )
-            store.saveSettings(settings)
+            store.saveSettings(readSettingsFromForm())
             Toast.makeText(this, "AI settings saved", Toast.LENGTH_SHORT).show()
+        }
+
+        btnTestApiKey.setOnClickListener {
+            val settings = readSettingsFromForm()
+            store.saveSettings(settings)
+            btnTestApiKey.isEnabled = false
+            btnTestApiKey.text = "Testing..."
+            tvApiKeyTestResult.visibility = View.VISIBLE
+            tvApiKeyTestResult.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            tvApiKeyTestResult.text = "Checking connection to ${settings.model}..."
+
+            CoroutineScope(Dispatchers.IO).launch {
+                val (ok, msg) = visionClient.testConnection(settings)
+                withContext(Dispatchers.Main) {
+                    btnTestApiKey.isEnabled = true
+                    btnTestApiKey.text = "Test API Key"
+                    tvApiKeyTestResult.setTextColor(
+                        ContextCompat.getColor(this@MainActivity, if (ok) R.color.status_ok else R.color.status_danger)
+                    )
+                    tvApiKeyTestResult.text = if (ok) "✓ $msg" else "✗ $msg"
+                }
+            }
         }
 
         btnToggleOverlay.setOnClickListener {

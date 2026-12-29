@@ -54,6 +54,94 @@ class VisionClient {
         return ActionParser.parse(rawResponse)
     }
 
+    /**
+     * Lightweight live check to verify the API key, model, and endpoint work.
+     */
+    fun testConnection(settings: AgentSettings): Pair<Boolean, String> {
+        return try {
+            when (settings.provider) {
+                AiProvider.GEMINI -> {
+                    if (settings.apiKey.isBlank()) {
+                        return false to "API key is empty."
+                    }
+                    val base = settings.baseUrl.trimEnd('/').ifBlank { "https://generativelanguage.googleapis.com" }
+                    val model = settings.model.ifBlank { "gemini-2.5-flash" }
+                    val url = "$base/v1beta/models/$model:generateContent"
+                    val bodyJson = JSONObject().apply {
+                        put(
+                            "contents",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put("role", "user")
+                                    put("parts", JSONArray().put(JSONObject().put("text", "Reply with OK only.")))
+                                }
+                            )
+                        )
+                    }
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("x-goog-api-key", settings.apiKey.trim())
+                        .post(bodyJson.toString().toRequestBody(jsonMediaType))
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            false to "HTTP ${resp.code}: ${body.take(180)}"
+                        } else {
+                            val reply = runCatching {
+                                JSONObject(body)
+                                    .getJSONArray("candidates")
+                                    .getJSONObject(0)
+                                    .getJSONObject("content")
+                                    .getJSONArray("parts")
+                                    .getJSONObject(0)
+                                    .getString("text")
+                                    .trim()
+                            }.getOrDefault("OK")
+                            true to "Connected to $model! Reply: ${reply.take(40)}"
+                        }
+                    }
+                }
+                AiProvider.OPENAI_COMPATIBLE -> {
+                    val base = settings.baseUrl.trimEnd('/').ifBlank { "https://api.openai.com" }
+                    val url = if (base.endsWith("/chat/completions")) {
+                        base
+                    } else if (base.endsWith("/v1")) {
+                        "$base/chat/completions"
+                    } else {
+                        "$base/v1/chat/completions"
+                    }
+                    val model = settings.model.ifBlank { "gpt-4o-mini" }
+                    val bodyJson = JSONObject().apply {
+                        put("model", model)
+                        put(
+                            "messages",
+                            JSONArray().put(
+                                JSONObject().put("role", "user").put("content", "Reply with OK only.")
+                            )
+                        )
+                    }
+                    val builder = Request.Builder()
+                        .url(url)
+                        .post(bodyJson.toString().toRequestBody(jsonMediaType))
+                    if (settings.apiKey.isNotBlank()) {
+                        builder.header("Authorization", "Bearer ${settings.apiKey.trim()}")
+                    }
+                    client.newCall(builder.build()).execute().use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            false to "HTTP ${resp.code}: ${body.take(180)}"
+                        } else {
+                            true to "Connected to $model!"
+                        }
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            false to (t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     private fun buildPrompt(
         goal: String,
         foregroundPackage: String,
@@ -125,7 +213,7 @@ class VisionClient {
     ): String {
         val base = settings.baseUrl.trimEnd('/').ifBlank { "https://generativelanguage.googleapis.com" }
         val model = settings.model.ifBlank { "gemini-2.5-flash" }
-        val url = "$base/v1beta/models/$model:generateContent?key=${settings.apiKey}"
+        val url = "$base/v1beta/models/$model:generateContent"
 
         val bodyJson = JSONObject().apply {
             put(
@@ -161,6 +249,7 @@ class VisionClient {
 
         val request = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", settings.apiKey)
             .post(bodyJson.toString().toRequestBody(jsonMediaType))
             .build()
 
