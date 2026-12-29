@@ -59,7 +59,7 @@ enum class AiProvider {
 data class AgentSettings(
     val provider: AiProvider = AiProvider.GEMINI,
     val apiKey: String = "",
-    val model: String = "gemini-2.5-flash",
+    val model: String = "gemini-3.5-flash-lite",
     val baseUrl: String = "https://generativelanguage.googleapis.com",
     val stepDelayMs: Long = 1400L,
     val maxSteps: Int = 35,

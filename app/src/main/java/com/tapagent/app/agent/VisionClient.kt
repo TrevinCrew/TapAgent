@@ -15,10 +15,21 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Vision LLM client supporting Google Gemini API and any OpenAI-compatible
- * multimodal endpoint (OpenAI, Ollama, LM Studio, OpenRouter, etc.).
+ * Vision LLM client supporting Google Gemini API (with automatic high-demand retry
+ * and multi-model failover) and any OpenAI-compatible multimodal endpoint.
  */
 class VisionClient {
+
+    companion object {
+        const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+        val GEMINI_FALLBACK_MODELS = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-3.8-flash",
+            "gemini-omni-1.2-flash"
+        )
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
@@ -36,7 +47,8 @@ class VisionClient {
         targets: List<TaughtTarget>,
         workflows: List<TaughtWorkflow>,
         recentHistory: List<String>,
-        stepNumber: Int
+        stepNumber: Int,
+        onStatus: ((String) -> Unit)? = null
     ): AgentAction {
         val prompt = buildPrompt(
             goal = goal,
@@ -48,10 +60,57 @@ class VisionClient {
         )
 
         val rawResponse = when (settings.provider) {
-            AiProvider.GEMINI -> callGemini(settings, prompt, screenshotBase64)
-            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(settings, prompt, screenshotBase64)
+            AiProvider.GEMINI -> callGeminiWithFailover(settings, prompt, screenshotBase64, onStatus)
+            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatibleWithRetry(settings, prompt, screenshotBase64, onStatus)
         }
         return ActionParser.parse(rawResponse)
+    }
+
+    /**
+     * Fetches the live list of generateContent-capable Gemini models available
+     * on the user's API key, with curated defaults as fallback.
+     */
+    fun listAvailableGeminiModels(settings: AgentSettings): List<String> {
+        if (settings.apiKey.isBlank()) return GEMINI_FALLBACK_MODELS
+        return try {
+            val base = settings.baseUrl.trimEnd('/').ifBlank { "https://generativelanguage.googleapis.com" }
+            val req = Request.Builder()
+                .url("$base/v1beta/models?pageSize=100")
+                .header("x-goog-api-key", settings.apiKey.trim())
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) return GEMINI_FALLBACK_MODELS
+                val arr = JSONObject(body).optJSONArray("models") ?: return GEMINI_FALLBACK_MODELS
+                val found = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val m = arr.getJSONObject(i)
+                    val name = m.optString("name").removePrefix("models/")
+                    val methods = m.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
+                    val isTextVision = name.startsWith("gemini-") &&
+                        methods.contains("generateContent") &&
+                        !name.contains("embedding") &&
+                        !name.contains("tts") &&
+                        !name.contains("image") &&
+                        !name.contains("transcribe") &&
+                        !name.contains("live")
+                    if (isTextVision) {
+                        found.add(name)
+                    }
+                }
+                if (found.isEmpty()) {
+                    GEMINI_FALLBACK_MODELS
+                } else {
+                    // Put preferred fast Flash models at the top
+                    val preferred = GEMINI_FALLBACK_MODELS.filter { it in found }
+                    val others = found.filterNot { it in preferred }.sortedDescending()
+                    preferred + others
+                }
+            }
+        } catch (_: Throwable) {
+            GEMINI_FALLBACK_MODELS
+        }
     }
 
     /**
@@ -65,7 +124,7 @@ class VisionClient {
                         return false to "API key is empty."
                     }
                     val base = settings.baseUrl.trimEnd('/').ifBlank { "https://generativelanguage.googleapis.com" }
-                    val model = settings.model.ifBlank { "gemini-2.5-flash" }
+                    val model = settings.model.ifBlank { DEFAULT_GEMINI_MODEL }
                     val url = "$base/v1beta/models/$model:generateContent"
                     val bodyJson = JSONObject().apply {
                         put(
@@ -206,14 +265,19 @@ class VisionClient {
         return sb.toString()
     }
 
-    private fun callGemini(
+    /**
+     * Calls Gemini with automatic multi-model failover and exponential backoff
+     * so transient 503 ("high demand") or 429 errors never kill a running task.
+     */
+    private fun callGeminiWithFailover(
         settings: AgentSettings,
         prompt: String,
-        screenshotBase64: String
+        screenshotBase64: String,
+        onStatus: ((String) -> Unit)?
     ): String {
         val base = settings.baseUrl.trimEnd('/').ifBlank { "https://generativelanguage.googleapis.com" }
-        val model = settings.model.ifBlank { "gemini-2.5-flash" }
-        val url = "$base/v1beta/models/$model:generateContent"
+        val primary = settings.model.trim().ifBlank { DEFAULT_GEMINI_MODEL }
+        val candidateModels = (listOf(primary) + GEMINI_FALLBACK_MODELS).distinct()
 
         val bodyJson = JSONObject().apply {
             put(
@@ -241,36 +305,69 @@ class VisionClient {
             put(
                 "generationConfig",
                 JSONObject().apply {
-                    put("temperature", 0.2)
                     put("responseMimeType", "application/json")
                 }
             )
         }
+        val payload = bodyJson.toString()
 
-        val request = Request.Builder()
-            .url(url)
-            .header("x-goog-api-key", settings.apiKey)
-            .post(bodyJson.toString().toRequestBody(jsonMediaType))
-            .build()
+        var lastError: IOException? = null
+        val backoffMs = longArrayOf(0L, 2500L, 5000L)
 
-        client.newCall(request).execute().use { resp ->
-            val respBody = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                throw IOException("Gemini HTTP ${resp.code}: ${respBody.take(300)}")
+        for (round in backoffMs.indices) {
+            if (backoffMs[round] > 0L) {
+                onStatus?.invoke("Models busy — retrying in ${backoffMs[round] / 1000}s...")
+                Thread.sleep(backoffMs[round])
             }
-            val root = JSONObject(respBody)
-            val candidates = root.optJSONArray("candidates")
-                ?: throw IOException("Gemini returned no candidates")
-            val content = candidates.getJSONObject(0).getJSONObject("content")
-            val parts = content.getJSONArray("parts")
-            return parts.getJSONObject(0).getString("text")
+
+            for ((idx, model) in candidateModels.withIndex()) {
+                val url = "$base/v1beta/models/$model:generateContent"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", settings.apiKey.trim())
+                    .post(payload.toRequestBody(jsonMediaType))
+                    .build()
+
+                try {
+                    client.newCall(request).execute().use { resp ->
+                        val respBody = resp.body?.string().orEmpty()
+                        if (resp.isSuccessful) {
+                            val root = JSONObject(respBody)
+                            val candidates = root.optJSONArray("candidates")
+                                ?: throw IOException("Gemini ($model) returned no candidates")
+                            val content = candidates.getJSONObject(0).getJSONObject("content")
+                            val parts = content.getJSONArray("parts")
+                            return parts.getJSONObject(0).getString("text")
+                        }
+
+                        val isRetryableOrFailover = resp.code in listOf(429, 500, 502, 503, 504, 404)
+                        lastError = IOException("Gemini ($model) HTTP ${resp.code}: ${respBody.take(220)}")
+                        if (!isRetryableOrFailover) {
+                            throw lastError!!
+                        }
+                        if (idx + 1 < candidateModels.size) {
+                            onStatus?.invoke("$model busy (${resp.code}) → trying ${candidateModels[idx + 1]}")
+                        }
+                    }
+                } catch (ioe: IOException) {
+                    lastError = ioe
+                    if (ioe.message?.contains("HTTP 400") == true ||
+                        ioe.message?.contains("HTTP 401") == true ||
+                        ioe.message?.contains("HTTP 403") == true
+                    ) {
+                        throw ioe
+                    }
+                }
+            }
         }
+        throw lastError ?: IOException("All Gemini models failed after retries")
     }
 
-    private fun callOpenAiCompatible(
+    private fun callOpenAiCompatibleWithRetry(
         settings: AgentSettings,
         prompt: String,
-        screenshotBase64: String
+        screenshotBase64: String,
+        onStatus: ((String) -> Unit)?
     ): String {
         val base = settings.baseUrl.trimEnd('/').ifBlank { "https://api.openai.com" }
         val url = if (base.endsWith("/chat/completions")) {
@@ -307,24 +404,35 @@ class VisionClient {
                 )
             )
         }
+        val payload = bodyJson.toString()
 
-        val builder = Request.Builder()
-            .url(url)
-            .post(bodyJson.toString().toRequestBody(jsonMediaType))
-
-        if (settings.apiKey.isNotBlank()) {
-            builder.header("Authorization", "Bearer ${settings.apiKey}")
-        }
-
-        client.newCall(builder.build()).execute().use { resp ->
-            val respBody = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                throw IOException("API HTTP ${resp.code}: ${respBody.take(300)}")
+        val backoffMs = longArrayOf(0L, 2500L, 5000L)
+        var lastError: IOException? = null
+        for (wait in backoffMs) {
+            if (wait > 0L) {
+                onStatus?.invoke("API busy — retrying in ${wait / 1000}s...")
+                Thread.sleep(wait)
             }
-            val root = JSONObject(respBody)
-            val choices = root.optJSONArray("choices")
-                ?: throw IOException("API returned no choices")
-            return choices.getJSONObject(0).getJSONObject("message").getString("content")
+            val builder = Request.Builder()
+                .url(url)
+                .post(payload.toRequestBody(jsonMediaType))
+            if (settings.apiKey.isNotBlank()) {
+                builder.header("Authorization", "Bearer ${settings.apiKey.trim()}")
+            }
+            client.newCall(builder.build()).execute().use { resp ->
+                val respBody = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    val root = JSONObject(respBody)
+                    val choices = root.optJSONArray("choices")
+                        ?: throw IOException("API returned no choices")
+                    return choices.getJSONObject(0).getJSONObject("message").getString("content")
+                }
+                lastError = IOException("API HTTP ${resp.code}: ${respBody.take(220)}")
+                if (resp.code !in listOf(429, 500, 502, 503, 504)) {
+                    throw lastError!!
+                }
+            }
         }
+        throw lastError ?: IOException("API failed after retries")
     }
 }

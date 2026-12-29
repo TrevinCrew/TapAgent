@@ -165,7 +165,10 @@ class AgentController(
                         targets = targets,
                         workflows = workflows,
                         recentHistory = history,
-                        stepNumber = step
+                        stepNumber = step,
+                        onStatus = { status ->
+                            listener.onStateChanged(AgentRunState.RUNNING, status)
+                        }
                     )
 
                     if (!isActive) break

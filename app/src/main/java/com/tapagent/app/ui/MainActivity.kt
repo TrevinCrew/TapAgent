@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.tapagent.app.R
@@ -51,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rbOpenAi: RadioButton
     private lateinit var etApiKey: EditText
     private lateinit var etModel: EditText
+    private lateinit var btnPickModel: Button
     private lateinit var etBaseUrl: EditText
     private lateinit var etStepDelay: EditText
     private lateinit var etMaxSteps: EditText
@@ -113,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         rbOpenAi = findViewById(R.id.rbOpenAi)
         etApiKey = findViewById(R.id.etApiKey)
         etModel = findViewById(R.id.etModel)
+        btnPickModel = findViewById(R.id.btnPickModel)
         etBaseUrl = findViewById(R.id.etBaseUrl)
         etStepDelay = findViewById(R.id.etStepDelay)
         etMaxSteps = findViewById(R.id.etMaxSteps)
@@ -146,7 +149,7 @@ class MainActivity : AppCompatActivity() {
             provider = provider,
             apiKey = etApiKey.text.toString().trim(),
             model = etModel.text.toString().trim().ifBlank {
-                if (provider == AiProvider.GEMINI) "gemini-2.5-flash" else "gpt-4o-mini"
+                if (provider == AiProvider.GEMINI) VisionClient.DEFAULT_GEMINI_MODEL else "gpt-4o-mini"
             },
             baseUrl = etBaseUrl.text.toString().trim().ifBlank {
                 if (provider == AiProvider.GEMINI) "https://generativelanguage.googleapis.com" else "https://api.openai.com"
@@ -181,13 +184,47 @@ class MainActivity : AppCompatActivity() {
             mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
         }
 
+        btnPickModel.setOnClickListener {
+            val settings = readSettingsFromForm()
+            if (settings.provider != AiProvider.GEMINI) {
+                val presets = arrayOf("gpt-4o-mini", "gpt-4o", "qwen2.5-vl", "llava")
+                AlertDialog.Builder(this)
+                    .setTitle("Pick Model")
+                    .setItems(presets) { _, which ->
+                        etModel.setText(presets[which])
+                        store.saveSettings(readSettingsFromForm())
+                    }
+                    .show()
+                return@setOnClickListener
+            }
+
+            btnPickModel.isEnabled = false
+            btnPickModel.text = "..."
+            CoroutineScope(Dispatchers.IO).launch {
+                val models = visionClient.listAvailableGeminiModels(settings)
+                withContext(Dispatchers.Main) {
+                    btnPickModel.isEnabled = true
+                    btnPickModel.text = "Pick"
+                    val items = models.toTypedArray()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Available Gemini Models")
+                        .setItems(items) { _, which ->
+                            etModel.setText(items[which])
+                            store.saveSettings(readSettingsFromForm())
+                            Toast.makeText(this@MainActivity, "Selected ${items[which]}", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                }
+            }
+        }
+
         rgProvider.setOnCheckedChangeListener { _, checkedId ->
             if (checkedId == R.id.rbGemini) {
                 if (etBaseUrl.text.toString().contains("openai") || etBaseUrl.text.isBlank()) {
                     etBaseUrl.setText("https://generativelanguage.googleapis.com")
                 }
                 if (etModel.text.toString().startsWith("gpt-") || etModel.text.isBlank()) {
-                    etModel.setText("gemini-2.5-flash")
+                    etModel.setText(VisionClient.DEFAULT_GEMINI_MODEL)
                 }
             } else {
                 if (etBaseUrl.text.toString().contains("googleapis") || etBaseUrl.text.isBlank()) {

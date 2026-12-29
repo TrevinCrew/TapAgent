@@ -202,18 +202,37 @@
                 android:textColorHint="@color/text_secondary"
                 android:textSize="13sp" />
 
-            <EditText
-                android:id="@+id/etModel"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@color/surface_elevated"
-                android:hint="Model (e.g. gemini-2.5-flash)"
-                android:inputType="text"
-                android:padding="10dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="13sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etModel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@color/surface_elevated"
+                    android:hint="Model (e.g. gemini-3.5-flash-lite)"
+                    android:inputType="text"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnPickModel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:backgroundTint="@color/surface_elevated"
+                    android:text="Pick"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <EditText
                 android:id="@+id/etBaseUrl"

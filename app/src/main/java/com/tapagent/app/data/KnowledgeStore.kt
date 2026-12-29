@@ -185,7 +185,7 @@ class KnowledgeStore(context: Context) {
         return AgentSettings(
             provider = provider,
             apiKey = prefs.getString("apiKey", "") ?: "",
-            model = prefs.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+            model = prefs.getString("model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite",
             baseUrl = prefs.getString("baseUrl", "https://generativelanguage.googleapis.com")
                 ?: "https://generativelanguage.googleapis.com",
             stepDelayMs = prefs.getLong("stepDelayMs", 1400L).coerceIn(300L, 15000L),
