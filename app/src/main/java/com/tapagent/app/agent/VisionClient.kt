@@ -33,7 +33,7 @@ class VisionClient {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -48,6 +48,7 @@ class VisionClient {
         workflows: List<TaughtWorkflow>,
         recentHistory: List<String>,
         stepNumber: Int,
+        uiElements: List<com.tapagent.app.data.UiElement> = emptyList(),
         onStatus: ((String) -> Unit)? = null
     ): AgentAction {
         val prompt = buildPrompt(
@@ -56,7 +57,8 @@ class VisionClient {
             targets = targets,
             workflows = workflows,
             recentHistory = recentHistory,
-            stepNumber = stepNumber
+            stepNumber = stepNumber,
+            uiElements = uiElements
         )
 
         val rawResponse = when (settings.provider) {
@@ -211,22 +213,31 @@ class VisionClient {
         targets: List<TaughtTarget>,
         workflows: List<TaughtWorkflow>,
         recentHistory: List<String>,
-        stepNumber: Int
+        stepNumber: Int,
+        uiElements: List<com.tapagent.app.data.UiElement> = emptyList()
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("You are TapAgent, an Android visual UI automation agent.")
-        sb.appendLine("You observe the current Android screen and choose ONE next action to make progress toward the user's goal.")
-        sb.appendLine("Coordinates use a normalized 0..1000 scale where (0,0) is top-left and (1000,1000) is bottom-right.")
+        sb.appendLine("You are TapAgent, a smart Android visual UI automation agent.")
+        sb.appendLine("Look carefully at the screenshot and choose ONE exact next action toward the USER GOAL.")
+        sb.appendLine("Coordinates use integers 0..1000 where (0,0) is top-left and (1000,1000) is bottom-right.")
         sb.appendLine()
         sb.appendLine("USER GOAL: $goal")
-        sb.appendLine("CURRENT STEP: $stepNumber")
+        sb.appendLine("STEP: $stepNumber")
         if (foregroundPackage.isNotBlank()) {
-            sb.appendLine("FOREGROUND APP PACKAGE: $foregroundPackage")
+            sb.appendLine("APP PACKAGE: $foregroundPackage")
         }
         sb.appendLine()
 
+        if (uiElements.isNotEmpty()) {
+            sb.appendLine("VISIBLE UI ELEMENTS (red numbered badges on screenshot — PREFER tap_element when one matches!):")
+            for (el in uiElements) {
+                sb.appendLine("[${el.id}] \"${el.label}\" at (${el.normX}, ${el.normY})")
+            }
+            sb.appendLine()
+        }
+
         if (targets.isNotEmpty()) {
-            sb.appendLine("TAUGHT TARGETS (user-taught UI buttons/spots — prefer tap_target when one matches):")
+            sb.appendLine("TAUGHT TARGETS (yellow rings — prefer tap_target when one matches):")
             for (t in targets) {
                 val desc = if (t.description.isNotBlank()) " — ${t.description}" else ""
                 sb.appendLine("- \"${t.name}\" at (${t.normX}, ${t.normY})$desc")
@@ -235,7 +246,7 @@ class VisionClient {
         }
 
         if (workflows.isNotEmpty()) {
-            sb.appendLine("TAUGHT WORKFLOWS (reusable multi-step sequences — use run_workflow when appropriate):")
+            sb.appendLine("TAUGHT WORKFLOWS (use run_workflow when appropriate):")
             for (w in workflows) {
                 val desc = if (w.description.isNotBlank()) " — ${w.description}" else ""
                 sb.appendLine("- \"${w.name}\" (${w.steps.size} steps)$desc")
@@ -244,28 +255,27 @@ class VisionClient {
         }
 
         if (recentHistory.isNotEmpty()) {
-            sb.appendLine("RECENT ACTION HISTORY (most recent last):")
-            recentHistory.takeLast(10).forEach { sb.appendLine("- $it") }
+            sb.appendLine("RECENT ACTIONS (do NOT repeat a failed tap at the same spot):")
+            recentHistory.takeLast(8).forEach { sb.appendLine("- $it") }
             sb.appendLine()
         }
 
-        sb.appendLine("Return ONLY a single valid JSON object with NO markdown fences and NO extra text.")
-        sb.appendLine("Allowed action schemas:")
-        sb.appendLine("""1. {"action":"tap","x":500,"y":500,"reason":"why"}""")
-        sb.appendLine("""2. {"action":"tap_target","target":"Exact Target Name","reason":"why"}""")
-        sb.appendLine("""3. {"action":"run_workflow","workflow":"Exact Workflow Name","reason":"why"}""")
-        sb.appendLine("""4. {"action":"long_press","x":500,"y":500,"duration_ms":700,"reason":"why"}""")
-        sb.appendLine("""5. {"action":"swipe","start_x":500,"start_y":800,"end_x":500,"end_y":250,"duration_ms":350,"reason":"why"}""")
-        sb.appendLine("""6. {"action":"wait","duration_ms":1500,"reason":"why"}""")
-        sb.appendLine("""7. {"action":"back","reason":"why"}""")
-        sb.appendLine("""8. {"action":"home","reason":"why"}""")
-        sb.appendLine("""9. {"action":"done","summary":"what was accomplished","reason":"goal is finished"}""")
-        sb.appendLine("""10. {"action":"ask_user","question":"short question","reason":"need user input or stuck"}""")
+        sb.appendLine("Output ONLY ONE raw JSON object (no markdown, no extra words):")
+        sb.appendLine("""{"action":"tap_element","id":<badge_number>,"reason":"short reason"}""")
+        sb.appendLine("""{"action":"tap","x":<0..1000>,"y":<0..1000>,"reason":"short reason"}""")
+        sb.appendLine("""{"action":"tap_target","target":"<Target Name>","reason":"short reason"}""")
+        sb.appendLine("""{"action":"run_workflow","workflow":"<Workflow Name>","reason":"short reason"}""")
+        sb.appendLine("""{"action":"swipe","start_x":<0..1000>,"start_y":<0..1000>,"end_x":<0..1000>,"end_y":<0..1000>,"duration_ms":350,"reason":"short reason"}""")
+        sb.appendLine("""{"action":"long_press","x":<0..1000>,"y":<0..1000>,"duration_ms":700,"reason":"short reason"}""")
+        sb.appendLine("""{"action":"wait","duration_ms":1200,"reason":"loading"}""")
+        sb.appendLine("""{"action":"back","reason":"go back"}""")
+        sb.appendLine("""{"action":"done","summary":"what was finished","reason":"goal complete"}""")
         sb.appendLine()
-        sb.appendLine("Rules:")
-        sb.appendLine("- Keep going step by step until the ENTIRE goal is finished, then return action \"done\".")
-        sb.appendLine("- If a loading screen or animation is playing, return \"wait\".")
-        sb.appendLine("- If the last 2 actions had no visible effect, try a different coordinate, scroll/swipe, or back.")
+        sb.appendLine("CRITICAL RULES:")
+        sb.appendLine("- If a red numbered badge [id] is on the button you want, use tap_element with that id.")
+        sb.appendLine("- Otherwise read the cyan 0..1000 grid lines on the screenshot to get the EXACT x and y of the button.")
+        sb.appendLine("- NEVER guess (500, 500) unless the target button is literally at the exact center of the screen.")
+        sb.appendLine("- Keep going until the ENTIRE goal is finished, then return done.")
         return sb.toString()
     }
 

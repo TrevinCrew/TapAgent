@@ -189,12 +189,14 @@ object LocalInferenceEngine {
                 val activeEngine = checkNotNull(engine)
                 val cfg = ConversationConfig(
                     systemInstruction = Contents.of(
-                        systemPrompt.ifBlank { "You are a helpful on-device AI assistant." }
+                        systemPrompt.ifBlank {
+                            "You are a precise Android UI automation agent. Output ONLY a single compact JSON object with no explanation or markdown."
+                        }
                     ),
                     samplerConfig = SamplerConfig(
-                        topK = 20,
-                        topP = 0.9,
-                        temperature = temperature.coerceIn(0.0, 1.5)
+                        topK = 10,
+                        topP = 0.85,
+                        temperature = temperature.coerceIn(0.0, 1.0)
                     )
                 )
                 activeEngine.createConversation(cfg).use { conv ->
@@ -206,7 +208,9 @@ object LocalInferenceEngine {
                     } else {
                         Contents.of(Content.Text(userText))
                     }
-                    conv.sendMessage(contents).toString().trim()
+                    val raw = conv.sendMessage(contents).toString().trim()
+                    // Strip any <thought>...</thought> blocks if emitted by reasoning models
+                    raw.replace(Regex("<thought>[\\s\\S]*?</thought>", RegexOption.IGNORE_CASE), "").trim()
                 }
             }
         }

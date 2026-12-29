@@ -70,8 +70,20 @@ data class AgentSettings(
     val localUseGpu: Boolean = true
 )
 
+/**
+ * A live clickable or labeled UI element detected on screen via AccessibilityService.
+ */
+data class UiElement(
+    val id: Int,
+    val label: String,
+    val normX: Int,
+    val normY: Int,
+    val clickable: Boolean = true
+)
+
 sealed class AgentAction(val reason: String) {
     class Tap(val normX: Int, val normY: Int, reason: String) : AgentAction(reason)
+    class TapElement(val elementId: Int, reason: String) : AgentAction(reason)
     class TapTarget(val targetName: String, reason: String) : AgentAction(reason)
     class RunWorkflow(val workflowName: String, reason: String) : AgentAction(reason)
     class LongPress(val normX: Int, val normY: Int, val durationMs: Long, reason: String) : AgentAction(reason)

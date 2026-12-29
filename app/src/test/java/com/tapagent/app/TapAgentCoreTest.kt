@@ -51,6 +51,23 @@ class TapAgentCoreTest {
         val d = ActionParser.parse("""{"action":"done","summary":"All rewards collected","reason":"No badges left"}""")
         assertTrue(d is AgentAction.Done)
         assertEquals("All rewards collected", (d as AgentAction.Done).summary)
+
+        val el = ActionParser.parse("""<thought>I should click Play</thought>{"action":"tap_element","id":4,"reason":"Tap Play"}""")
+        assertTrue(el is AgentAction.TapElement)
+        assertEquals(4, (el as AgentAction.TapElement).elementId)
+
+        val floatTap = ActionParser.parse("""{"action":"tap","x":0.25,"y":0.8,"reason":"Bottom left"}""")
+        assertTrue(floatTap is AgentAction.Tap)
+        assertEquals(250, (floatTap as AgentAction.Tap).normX)
+        assertEquals(800, floatTap.normY)
+
+        val arrTap = ActionParser.parse("""{"action":"tap","point":[740,120],"reason":"Top right"}""")
+        assertTrue(arrTap is AgentAction.Tap)
+        assertEquals(740, (arrTap as AgentAction.Tap).normX)
+        assertEquals(120, arrTap.normY)
+
+        val missingCoords = ActionParser.parse("""{"action":"tap","reason":"forgot coords"}""")
+        assertTrue(missingCoords is AgentAction.Wait)
     }
 
     @Test

@@ -138,4 +138,69 @@ class TapAgentAccessibilityService : AccessibilityService() {
         }
         return ScreenCaptureManager.captureOnce()
     }
+
+    /**
+     * Extracts visible, clickable/labeled UI elements from the active window
+     * with exact normalized (0..1000) center coordinates for Set-of-Mark prompting.
+     */
+    fun dumpScreenElements(screenWidth: Int, screenHeight: Int, maxCount: Int = 28): List<com.tapagent.app.data.UiElement> {
+        if (screenWidth <= 0 || screenHeight <= 0) return emptyList()
+        val root = rootInActiveWindow ?: return emptyList()
+        val raw = mutableListOf<com.tapagent.app.data.UiElement>()
+        val rect = android.graphics.Rect()
+
+        fun traverse(node: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 18 || raw.size >= maxCount * 2) return
+            if (!node.isVisibleToUser) return
+
+            node.getBoundsInScreen(rect)
+            val w = rect.width()
+            val h = rect.height()
+            val inBounds = w in 16..(screenWidth - 4) &&
+                h in 16..(screenHeight - 4) &&
+                rect.centerX() in 0..screenWidth &&
+                rect.centerY() in 0..screenHeight
+
+            val text = node.text?.toString()?.trim().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val resId = node.viewIdResourceName?.substringAfterLast('/')?.trim().orEmpty()
+            val label = when {
+                text.isNotBlank() -> text
+                desc.isNotBlank() -> desc
+                node.isClickable && resId.isNotBlank() -> resId
+                else -> ""
+            }.take(36)
+
+            if (inBounds && (node.isClickable || label.isNotBlank())) {
+                val nx = com.tapagent.app.data.CoordinateMapper.toNormalized(rect.centerX().toFloat(), screenWidth)
+                val ny = com.tapagent.app.data.CoordinateMapper.toNormalized(rect.centerY().toFloat(), screenHeight)
+                // Avoid duplicate overlapping points
+                val duplicate = raw.any {
+                    kotlin.math.abs(it.normX - nx) < 28 && kotlin.math.abs(it.normY - ny) < 22
+                }
+                if (!duplicate && (label.isNotBlank() || node.isClickable)) {
+                    raw.add(
+                        com.tapagent.app.data.UiElement(
+                            id = raw.size + 1,
+                            label = label.ifBlank { "button" },
+                            normX = nx,
+                            normY = ny,
+                            clickable = node.isClickable
+                        )
+                    )
+                }
+            }
+
+            for (i in 0 until node.childCount) {
+                traverse(node.getChild(i), depth + 1)
+            }
+        }
+
+        runCatching { traverse(root, 0) }
+        // Prioritize clickable/labeled items and re-index 1..N
+        return raw
+            .sortedByDescending { (if (it.clickable) 2 else 0) + (if (it.label != "button") 1 else 0) }
+            .take(maxCount)
+            .mapIndexed { idx, el -> el.copy(id = idx + 1) }
+    }
 }

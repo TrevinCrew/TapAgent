@@ -22,12 +22,28 @@ object LocalModelManager {
 
     val CATALOG = listOf(
         LocalModelSpec(
+            id = "gemma-4-e4b",
+            title = "Gemma 4 E4B (Smartest Vision + Agent)",
+            fileName = "gemma-4-E4B-it.litertlm",
+            downloadUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
+            approxSizeLabel = "3.5 GB",
+            supportsVision = true
+        ),
+        LocalModelSpec(
             id = "gemma-4-e2b",
-            title = "Gemma 4 E2B (Vision + TapAgent)",
+            title = "Gemma 4 E2B (Faster Vision + Agent)",
             fileName = "gemma-4-E2B-it.litertlm",
             downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
             approxSizeLabel = "2.4 GB",
             supportsVision = true
+        ),
+        LocalModelSpec(
+            id = "qwen3.5-4b",
+            title = "Qwen3.5 4B (Smart Offline Chat)",
+            fileName = "Qwen3.5-4B_mixed_int4.litertlm",
+            downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-4B/resolve/main/Qwen3.5-4B_mixed_int4.litertlm",
+            approxSizeLabel = "2.7 GB",
+            supportsVision = false
         ),
         LocalModelSpec(
             id = "qwen3-0.6b",

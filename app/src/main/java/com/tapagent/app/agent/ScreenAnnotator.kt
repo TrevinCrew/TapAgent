@@ -23,9 +23,10 @@ object ScreenAnnotator {
         source: Bitmap,
         targets: List<TaughtTarget>,
         drawGrid: Boolean,
-        maxDimension: Int = 960
+        maxDimension: Int = 960,
+        uiElements: List<com.tapagent.app.data.UiElement> = emptyList()
     ): String {
-        val bytes = encodeJpegBytes(source, targets, drawGrid, maxDimension)
+        val bytes = encodeJpegBytes(source, targets, drawGrid, maxDimension, uiElements)
         return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
@@ -33,7 +34,8 @@ object ScreenAnnotator {
         source: Bitmap,
         targets: List<TaughtTarget>,
         drawGrid: Boolean,
-        maxDimension: Int = 960
+        maxDimension: Int = 960,
+        uiElements: List<com.tapagent.app.data.UiElement> = emptyList()
     ): ByteArray {
         val scale = maxDimension.toFloat() / max(source.width, source.height).toFloat()
         val working = if (scale < 1f) {
@@ -78,6 +80,27 @@ object ScreenAnnotator {
                 val yTw = labelPaint.measureText(yLabel)
                 canvas.drawRect(4f, y + 2f, yTw + 10f, y + labelPaint.textSize + 8f, labelBgPaint)
                 canvas.drawText(yLabel, 6f, y + labelPaint.textSize + 4f, labelPaint)
+            }
+        }
+
+        // Draw numbered Set-of-Mark badges for detected UI elements
+        if (uiElements.isNotEmpty()) {
+            val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(215, 225, 29, 72)
+                style = Paint.Style.FILL
+            }
+            val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = max(16f, w * 0.025f)
+                textAlign = Paint.Align.CENTER
+            }
+            for (el in uiElements) {
+                val ex = CoordinateMapper.toPixel(el.normX, w)
+                val ey = CoordinateMapper.toPixel(el.normY, h)
+                val tag = el.id.toString()
+                val r = max(13f, w * 0.022f)
+                canvas.drawCircle(ex, ey, r, badgeBg)
+                canvas.drawText(tag, ex, ey + badgeText.textSize * 0.35f, badgeText)
             }
         }
 

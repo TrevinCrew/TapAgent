@@ -149,15 +149,18 @@ class AgentController(
 
                     val targets = store.getTargets()
                     val workflows = store.getWorkflows()
+                    val (sw, sh) = screenSize()
+                    val uiElements = svc.dumpScreenElements(sw, sh)
                     val maxDim = if (settings.provider == AiProvider.OPENAI_COMPATIBLE &&
                         settings.baseUrl.contains("127.0.0.1")
-                    ) 640 else 960
+                    ) 768 else 960
 
                     val encoded = ScreenAnnotator.encodeForVision(
                         source = bitmap,
                         targets = targets,
                         drawGrid = settings.drawGridForAi,
-                        maxDimension = maxDim
+                        maxDimension = maxDim,
+                        uiElements = uiElements
                     )
                     bitmap.recycle()
 
@@ -171,6 +174,7 @@ class AgentController(
                         workflows = workflows,
                         recentHistory = history,
                         stepNumber = step,
+                        uiElements = uiElements,
                         onStatus = { status ->
                             listener.onStateChanged(AgentRunState.RUNNING, status)
                         }
@@ -178,7 +182,7 @@ class AgentController(
 
                     if (!isActive) break
 
-                    val summary = executeAgentAction(svc, action, step, settings.showTapIndicators)
+                    val summary = executeAgentAction(svc, action, step, settings.showTapIndicators, uiElements)
                     history.add("Step $step: $summary")
 
                     when (action) {
@@ -212,7 +216,8 @@ class AgentController(
         svc: TapAgentAccessibilityService,
         action: AgentAction,
         step: Int,
-        showIndicators: Boolean
+        showIndicators: Boolean,
+        uiElements: List<com.tapagent.app.data.UiElement> = emptyList()
     ): String {
         val (w, h) = screenSize()
         return when (action) {
@@ -226,6 +231,24 @@ class AgentController(
                 val summary = "Tap (${action.normX}, ${action.normY})"
                 listener.onLog(AgentLogEntry(stepNumber = step, actionSummary = summary, reasoning = action.reason))
                 summary
+            }
+            is AgentAction.TapElement -> {
+                val el = uiElements.firstOrNull { it.id == action.elementId }
+                if (el == null) {
+                    val summary = "Unknown UI element [${action.elementId}]"
+                    logError(step, summary)
+                    summary
+                } else {
+                    if (showIndicators) listener.onShowTapIndicator(el.normX, el.normY, "[${el.id}] ${el.label}")
+                    delay(120L)
+                    svc.tap(
+                        CoordinateMapper.toPixel(el.normX, w),
+                        CoordinateMapper.toPixel(el.normY, h)
+                    )
+                    val summary = "Tap [${el.id}] '${el.label}' (${el.normX}, ${el.normY})"
+                    listener.onLog(AgentLogEntry(stepNumber = step, actionSummary = summary, reasoning = action.reason))
+                    summary
+                }
             }
             is AgentAction.TapTarget -> {
                 val target = store.findTargetByName(action.targetName)
