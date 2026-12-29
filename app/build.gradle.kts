@@ -11,8 +11,8 @@ android {
         applicationId = "com.tapagent.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -47,7 +47,6 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

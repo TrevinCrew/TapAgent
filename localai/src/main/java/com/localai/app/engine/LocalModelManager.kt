@@ -1,4 +1,4 @@
-package com.tapagent.app.agent
+package com.localai.app.engine
 
 import android.content.Context
 import android.net.Uri
@@ -18,16 +18,12 @@ data class LocalModelSpec(
     val supportsVision: Boolean
 )
 
-/**
- * Downloads open-weight .litertlm models directly to the device or imports
- * a user-selected .litertlm file from phone storage.
- */
-object ModelDownloader {
+object LocalModelManager {
 
     val CATALOG = listOf(
         LocalModelSpec(
             id = "gemma-4-e2b",
-            title = "Gemma 4 E2B (Vision + Agent)",
+            title = "Gemma 4 E2B (Vision + TapAgent)",
             fileName = "gemma-4-E2B-it.litertlm",
             downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
             approxSizeLabel = "2.4 GB",
@@ -54,11 +50,6 @@ object ModelDownloader {
         val base = context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
         if (!base.exists()) base.mkdirs()
         return base
-    }
-
-    fun existingModelFile(context: Context, fileName: String): File? {
-        val f = File(modelsDir(context), fileName)
-        return if (f.exists() && f.length() > 10_000_000L) f else null
     }
 
     fun listDownloadedModels(context: Context): List<File> {
@@ -89,7 +80,7 @@ object ModelDownloader {
             if (!resp.isSuccessful) {
                 throw IOException("Download failed: HTTP ${resp.code}")
             }
-            val body = resp.body ?: throw IOException("Empty download response")
+            val body = resp.body ?: throw IOException("Empty response")
             val totalBytes = body.contentLength()
             val totalMb = if (totalBytes > 0L) totalBytes / (1024L * 1024L) else 0L
 

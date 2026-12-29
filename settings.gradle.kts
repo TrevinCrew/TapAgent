@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "TapAgent"
-include(":app")
+include(":app", ":localai")
